@@ -23,9 +23,9 @@ jobs:
       - uses: actions/checkout@v4
 
       # Optional: always embed the newest ReGui release instead of lib/ReGui/ReGui.lua
-      # - name: Fetch latest ReGui
-      #   run: curl -fsSL -o lib/ReGui/ReGui.lua \
-      #     "https://github.com/YOUR_NAME/Dear-ReGui/releases/latest/download/ReGui.lua"
+      - name: Fetch latest ReGui
+        run: curl -fsSL -o lib/ReGui/ReGui.lua \
+          "https://github.com/IEnemyFiles/ReGui/releases/download/v1.0.0/ReGui.lua"
 
       - name: Install darklua and Lune
         run: |
@@ -54,4 +54,4 @@ jobs:
           tag_name: ${{ github.event.inputs.tag || github.ref_name }}
           name: Sigma Spy ${{ github.event.inputs.tag || github.ref_name }}
           generate_release_notes: true
-          files: EnemySpy.lua
+          files: Main.lua
