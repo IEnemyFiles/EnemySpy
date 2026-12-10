@@ -1,0 +1,77 @@
+name: Build and Release
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+# Needed so GITHUB_TOKEN can create/update releases
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Lune Runtime
+        run: |
+          LUNE_VERSION="0.10.5"
+          wget -q "https://github.com/lune-org/lune/releases/download/v${LUNE_VERSION}/lune-${LUNE_VERSION}-linux-x86_64.zip"
+          unzip -q "lune-${LUNE_VERSION}-linux-x86_64.zip" -d lune-temp
+          sudo mv lune-temp/lune /usr/local/bin/lune
+          sudo chmod +x /usr/local/bin/lune
+          rm -rf lune-*.zip lune-temp
+
+      - name: Cache Cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/bin/
+            ~/.cargo/registry/
+          key: ${{ runner.os }}-darklua
+
+      - name: Install Darklua
+        run: command -v darklua || cargo install darklua
+
+      - name: Run Build Script
+        run: lune run build/build.lua build/config.json
+
+      - name: Verify output
+        run: |
+          test -s Main.lua || { echo "Main.lua is missing or empty"; exit 1; }
+          ls -l Main.lua
+
+      - name: Upload Build Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: compiled-output
+          path: Main.lua
+
+      # Keep the "latest" tag pointing at the commit that was just built
+      - name: Move latest tag
+        if: github.event_name != 'pull_request'
+        run: |
+          git tag -f latest
+          git push -f origin latest
+
+      # Only publish on pushes to the default branch (never on pull requests)
+      - name: Publish Release
+        if: github.event_name != 'pull_request'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: Latest build
+          body: |
+            Automated build of `${{ github.sha }}`.
+
+            ```lua
+            loadstring(game:HttpGet("https://github.com/${{ github.repository }}/releases/download/latest/Main.lua"))()
+            ```
+          files: Main.lua
+          make_latest: true
