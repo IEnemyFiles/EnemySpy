@@ -1,77 +1,57 @@
-name: Build and Release
+name: Build Spy
 
 on:
   push:
-    branches: [ main, master ]
-  pull_request:
-    branches: [ main, master ]
+    tags: ["v*"]            # git tag v1.0.0 && git push origin v1.0.0
   workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v1.0.0)"
+        required: true
 
-# Needed so GITHUB_TOKEN can create/update releases
 permissions:
   contents: write
+
+env:
+  DARKLUA_VERSION: "0.16.0"
+  LUNE_VERSION: "0.9.3"
 
 jobs:
   build:
     runs-on: ubuntu-latest
-
     steps:
-      - name: Checkout Repository
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Setup Lune Runtime
+      # Optional: always embed the newest ReGui release instead of lib/ReGui/ReGui.lua
+      # - name: Fetch latest ReGui
+      #   run: curl -fsSL -o lib/ReGui/ReGui.lua \
+      #     "https://github.com/YOUR_NAME/Dear-ReGui/releases/latest/download/ReGui.lua"
+
+      - name: Install darklua and Lune
         run: |
-          LUNE_VERSION="0.10.5"
-          wget -q "https://github.com/lune-org/lune/releases/download/v${LUNE_VERSION}/lune-${LUNE_VERSION}-linux-x86_64.zip"
-          unzip -q "lune-${LUNE_VERSION}-linux-x86_64.zip" -d lune-temp
-          sudo mv lune-temp/lune /usr/local/bin/lune
-          sudo chmod +x /usr/local/bin/lune
-          rm -rf lune-*.zip lune-temp
+          curl -fsSL -o darklua.zip \
+            "https://github.com/seaofvoices/darklua/releases/download/v${DARKLUA_VERSION}/darklua-linux-x86_64.zip"
+          curl -fsSL -o lune.zip \
+            "https://github.com/lune-org/lune/releases/download/v${LUNE_VERSION}/lune-${LUNE_VERSION}-linux-x86_64.zip"
+          unzip -q -o darklua.zip
+          unzip -q -o lune.zip
+          chmod +x darklua lune
+          sudo mv darklua lune /usr/local/bin/
 
-      - name: Cache Cargo
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.cargo/bin/
-            ~/.cargo/registry/
-          key: ${{ runner.os }}-darklua
-
-      - name: Install Darklua
-        run: command -v darklua || cargo install darklua
-
-      - name: Run Build Script
-        run: lune run build/build.lua build/config.json
-
-      - name: Verify output
+      - name: Build Main.lua
         run: |
-          test -s Main.lua || { echo "Main.lua is missing or empty"; exit 1; }
-          ls -l Main.lua
+          lune run build/build.lua build/config.json
+          ls -la Main.lua
 
-      - name: Upload Build Artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: compiled-output
-          path: Main.lua
-
-      # Keep the "latest" tag pointing at the commit that was just built
-      - name: Move latest tag
-        if: github.event_name != 'pull_request'
+      - name: Sanity check output
         run: |
-          git tag -f latest
-          git push -f origin latest
+          test -s Main.lua
+          ! grep -q "COMPILE:" Main.lua       # every embed must have been replaced
 
-      # Only publish on pushes to the default branch (never on pull requests)
-      - name: Publish Release
-        if: github.event_name != 'pull_request'
+      - name: Upload to release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: latest
-          name: Latest build
-          body: |
-            Automated build of `${{ github.sha }}`.
-
-            ```lua
-            loadstring(game:HttpGet("https://github.com/${{ github.repository }}/releases/download/latest/Main.lua"))()
-            ```
-          files: Main.lua
-          make_latest: true
+          tag_name: ${{ github.event.inputs.tag || github.ref_name }}
+          name: Sigma Spy ${{ github.event.inputs.tag || github.ref_name }}
+          generate_release_notes: true
+          files: EnemySpy.lua

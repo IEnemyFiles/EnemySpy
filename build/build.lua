@@ -73,7 +73,9 @@ local Processed = ReplaceCompiles(MainFile)
 Processed = ReplaceInserts(Processed)
 fs.writeFile(OutputFile, Processed)
 
-local DarkLuaResponce = process.spawn("darklua", {
+--// Lune 0.10 renamed process.spawn to process.exec
+local Run = process.exec or process.spawn
+local DarkLuaResponce = Run("darklua", {
 	"process",
 	OutputFile,
 	OutputFile,
@@ -84,7 +86,7 @@ local DarkLuaResponce = process.spawn("darklua", {
 --// Print error message
 if not DarkLuaResponce.ok then
 	print(DarkLuaResponce.stderr)
-	return
+	process.exit(1) --// fail the CI build instead of silently continuing
 end
 
 local Compiled = Frame
